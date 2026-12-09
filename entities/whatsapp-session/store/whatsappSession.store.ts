@@ -30,7 +30,7 @@ interface WhatsappSessionState {
   isLoadingSessions: boolean;
   isSubscribed: boolean;
   channel: Ably.RealtimeChannel | null;
-  pollSessionStatus: () => Promise<void>;
+  pollSessionStatus: (options?: { silent?: boolean }) => Promise<void>;
   loadSessions: () => Promise<void>;
   createSession: () => Promise<boolean>;
   checkIsSessionActive: () => Promise<boolean>;
@@ -62,26 +62,43 @@ export const useWhatsappSessionStore = create<WhatsappSessionState>(
      * langsung), sehingga API Key tetap aman di sisi server. Dipakai untuk
      * fetch awal sekali; update berikutnya datang realtime lewat Ably.
      */
-    pollSessionStatus: async () => {
-      set({ isPolling: true });
+    pollSessionStatus: async (options) => {
+      const isSilent = options?.silent === true;
+
+      if (!isSilent) {
+        set({ isPolling: true });
+      }
 
       try {
+        /**
+         * Pantau sesi yang sedang aktif (mis. hasil "Link WhatsApp") bila ada,
+         * bukan selalu sesi pertama milik user.
+         */
+        const currentSessionId = get().sessionId;
         const { data: response } = await apiClient.get<
           ApiResponse<ResolvedWhatsappSession>
-        >("/whatsapp/session-status");
+        >("/whatsapp/session-status", {
+          params: currentSessionId ? { sessionId: currentSessionId } : undefined,
+        });
 
         const { sessionId, session } = response.data;
 
         set({
           sessionId,
           status: session.status,
-          qrDataUrl: session.qr,
+          qrDataUrl: session.qr ?? null,
           isReady: session.isReady,
           pendingDuplicate: session.pendingDuplicate ?? null,
           duplicateErrorMessage: null,
         });
+      } catch (error) {
+        if (!isSilent) {
+          throw error;
+        }
       } finally {
-        set({ isPolling: false });
+        if (!isSilent) {
+          set({ isPolling: false });
+        }
       }
     },
 

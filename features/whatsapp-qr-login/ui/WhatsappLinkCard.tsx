@@ -27,6 +27,8 @@ import {
  * tersambung, kartu menampilkan status tersambung dan tombol dikunci sampai
  * pengguna melepas tautan perangkat dari aplikasi WhatsApp di ponsel.
  */
+const QR_FALLBACK_POLL_INTERVAL_MS = 4000;
+
 export function WhatsappLinkCard() {
   const {
     status,
@@ -80,6 +82,23 @@ export function WhatsappLinkCard() {
       unsubscribeSession();
     };
   }, [sessionId, pollSessionStatus, subscribeSession, unsubscribeSession]);
+
+  /**
+   * Cadangan bila event Ably tidak sampai (mis. kunci Ably server dan Vercel
+   * berbeda): selama dialog QR terbuka dan sesi belum siap, status diambil
+   * ulang berkala agar QR tetap muncul.
+   */
+  useEffect(() => {
+    if (!isDialogOpen || isReady) {
+      return;
+    }
+
+    const intervalId = window.setInterval(() => {
+      void pollSessionStatus({ silent: true });
+    }, QR_FALLBACK_POLL_INTERVAL_MS);
+
+    return () => window.clearInterval(intervalId);
+  }, [isDialogOpen, isReady, pollSessionStatus]);
 
   /**
    * Tutup dialog otomatis begitu sesi berhasil tersambung agar pengguna tidak

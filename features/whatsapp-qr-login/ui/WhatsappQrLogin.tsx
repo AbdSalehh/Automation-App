@@ -12,6 +12,8 @@ import { cn } from "@/shared/lib/utils";
  * diambil sekali di awal, lalu perubahan (QR/koneksi) diterima realtime lewat
  * Ably tanpa polling berulang.
  */
+const QR_FALLBACK_POLL_INTERVAL_MS = 4000;
+
 export const WhatsappQrLogin = () => {
   const {
     status,
@@ -40,6 +42,22 @@ export const WhatsappQrLogin = () => {
       unsubscribeSession();
     };
   }, [sessionId, pollSessionStatus, subscribeSession, unsubscribeSession]);
+
+  /**
+   * Cadangan bila event Ably tidak sampai: selama sesi belum siap, status
+   * diambil ulang berkala agar QR tetap muncul.
+   */
+  useEffect(() => {
+    if (!sessionId || isReady) {
+      return;
+    }
+
+    const intervalId = window.setInterval(() => {
+      void pollSessionStatus({ silent: true });
+    }, QR_FALLBACK_POLL_INTERVAL_MS);
+
+    return () => window.clearInterval(intervalId);
+  }, [sessionId, isReady, pollSessionStatus]);
 
   return (
     <div className="border-border bg-card flex flex-col items-center gap-4 rounded-xl border p-6">
